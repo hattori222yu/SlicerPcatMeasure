@@ -1,4 +1,19 @@
 # -*- coding: utf-8 -*-
+# Adapted from ExtractCenterline.py in SlicerVMTK.
+# Upstream source:
+# https://github.com/vmtk/SlicerExtension-VMTK/blob/master/ExtractCenterline/ExtractCenterline.py
+#
+# Upstream module contributors:
+# Andras Lasso (PerkLab)
+# Daniel Haehn (Boston Children's Hospital)
+# Luca Antiga (Orobix)
+# Steve Pieper (Isomics)
+#
+# Modified by Masayuki Hattori for SlicerPcatMeasure.
+# Modifications include adaptation of the centerline extraction
+# logic for coronary artery analysis and PCAT quantification.
+#
+# See licenses/SlicerVMTK-LICENSE.txt for the upstream license.
 """
 Created on Wed Jan 14 16:39:30 2026
 

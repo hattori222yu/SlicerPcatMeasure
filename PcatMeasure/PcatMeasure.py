@@ -109,6 +109,7 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
         self.addPointButton = qt.QPushButton("Manual starting Point")
         self.selectbranchesButton = qt.QPushButton("[2]:Select branches")
         self.analysypcatButton = qt.QPushButton("[3]:Analysis PCAT")
+        self.sensitivityButton = qt.QPushButton("Research: Sensitivity analysis")
         self.clearButton = qt.QPushButton("Clear All")
         self.clearButton2 = qt.QPushButton("Clear (except CT)")
         self.resetViewButton = qt.QPushButton("Reset slice views")
@@ -255,6 +256,7 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
         label = qt.QLabel("")
         label.setStyleSheet("font-weight: bold;")
         formLayout.addRow(label, self.analysypcatButton)
+        formLayout.addRow("", self.sensitivityButton)
         formLayout.addItem(qt.QSpacerItem(0, 8, qt.QSizePolicy.Minimum, qt.QSizePolicy.Fixed))
         
         self.pcatTitleLabel = qt.QLabel("PCAT HU:")
@@ -288,6 +290,7 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
         self.loadCTButton.connect("clicked(bool)", self.onLoadCT)
         self.selectbranchesButton.connect("clicked(bool)", self.onSelect_branches)
         self.analysypcatButton.connect("clicked(bool)", self.onAnalysys_pcat)
+        self.sensitivityButton.connect("clicked(bool)", self.onSensitivityBatch)
         self.resetViewButton.connect("clicked()",self.onResetViewButtonClicked)
         self.addPointButton.connect("clicked(bool)", self.onEnableMarkups)
         self.clearButton.clicked.connect(self.onClearAllNodes)
@@ -475,15 +478,82 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
 
         # Specify Markups as the placement target
         slicer.modules.markups.logic().SetActiveListID(markupsNode)
-        
+    def clearBranchTextActors(self):
+
+        layoutManager = slicer.app.layoutManager()
+    
+        for viewIndex in range(layoutManager.threeDViewCount):
+    
+            threeDView = layoutManager.threeDWidget(
+                viewIndex
+            ).threeDView()
+    
+            renderers = threeDView.renderWindow().GetRenderers()
+            renderers.InitTraversal()
+    
+            for _ in range(renderers.GetNumberOfItems()):
+    
+                renderer = renderers.GetNextItem()
+    
+                for actor in self.textActors:
+                    renderer.RemoveActor(actor)
+    
+            threeDView.renderWindow().Render()
+    
+        self.textActors = []    
 #%% Clear node
     def onClearAllNodes(self):
+
+        # Remove branch text actors
+        self.clearBranchTextActors()
+    
+        # Clear all MRML nodes
         slicer.mrmlScene.Clear(0)
-        print("All displayable nodes cleared.")
-        
+    
+        # Reset internal variables
+        self.resetWidgetState()
+    
+        # Reset GUI
+        self.ctPathLabel.setText("CT: No file selected.")
+        self.segPathLabel.setText("Segmentation: No file selected.")
+        self.pathLabel.setText("No file selected.")
+        self.pcatValueLabel.setText("")
+    
+        self.rcaRadio.setChecked(True)
+        self.setDefaultPCATRange()
+    
+        # Reset views and camera
+        layoutManager = slicer.app.layoutManager()
+        layoutManager.resetSliceViews()
+        layoutManager.resetThreeDViews()
+    
+        print("All nodes, actors and internal states cleared.")
+            
     def onClearNodes_except_CT(self):
-        self.clearCaseNodes(caseNodeIDs=self.caseNodeIDs_2,keepNodeIDs=self.keepIDs)
-        print("All nodes except the CT have been cleared.")    
+
+        self.clearBranchTextActors()
+    
+        self.clearCaseNodes(
+            caseNodeIDs=self.caseNodeIDs_2,
+            keepNodeIDs=self.keepIDs
+        )
+    
+        # Reset analysis state
+        self.default_branch_id = []
+        self.selected_ids = []
+        self.coordinates = []
+        self.coord_mm = {}
+        self.coord_voxel = {}
+        self.total_selected_length = None
+        self.mergedCenterlines = None
+        self.PCAT_seg_filtered = None
+        self.fat_segmentId = None
+    
+        self.pcatValueLabel.setText("")
+    
+        slicer.app.layoutManager().resetThreeDViews()
+    
+        print("Analysis state cleared. CT retained.")    
 
 #%% inflammatino2jpeg
     def onShowInflammation(self):
@@ -535,6 +605,15 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
     
 #%% selectbranch button
     def onSelect_branches(self):
+        self.clearBranchTextActors()
+        # Reset previous branch selection and centerline data
+        self.default_branch_id = []
+        self.selected_ids = []
+        self.coordinates = []
+        self.coord_mm = {}
+        self.coord_voxel = {}
+        self.total_selected_length = None
+    
         print("step0:Analysis target =", self.coronary_artery_name)
         if self.dialogRadioButton.checked:
             
@@ -570,8 +649,10 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
         centercurveName = "　  cc"
         
         # save folder
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        self.save_dir_output=os.path.join(base_dir,"output")
+        base_dir = os.path.expanduser("~")
+        self.save_dir_output = os.path.join(
+            base_dir, "SlicerPcatMeasure", "output"
+        )
         
         # If the folder does not exist, create it
         os.makedirs(self.save_dir_output, exist_ok=True)
@@ -790,7 +871,7 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
                     if len(bifurcation_ids) < 2:
                         raise RuntimeError("LM bifurcation not found")
                     
-                    lcx_root, lad_root = self.logic.classify_LAD_LCX(branch_ids=bifurcation_ids,
+                    lad_root,lcx_root = self.logic.classify_LAD_LCX(branch_ids=bifurcation_ids,
                                                                      coord_mm=self.coord_mm)
                     
                 if self.coronary_artery_name == "RCA":
@@ -953,8 +1034,19 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
         
         
         if self.singleRadio.checked:
-            total_selected_length = sum(total_lengths[i] for i in self.default_branch_id)
-            self.BranchSelectionAccepted(self.default_branch_id, total_selected_length)
+
+            if not self.default_branch_id or any(
+                i < 0 or i >= len(total_lengths)
+                for i in self.default_branch_id
+            ):
+                slicer.util.errorDisplay(
+                    "Invalid branch IDs. Please select branches again."
+                )
+                return
+        
+            total_selected_length = sum(total_lengths[i] for i in self.default_branch_id )
+
+            self.BranchSelectionAccepted(self.default_branch_id, total_selected_length )
 
         else:
             #chexk branch ids
@@ -967,7 +1059,102 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
             
             
 #%% analysys pcat
-    def onAnalysys_pcat(self):
+    def onSensitivityBatch(self):
+        """Research-only, straight Z-axis phantom; one perturbation at a time."""
+        import csv
+        import json
+        from datetime import datetime
+        if self.ctNode is None or self.segmentationNode is None or not self.selected_ids or self.mergedCenterlines is None:
+            slicer.util.errorDisplay("Run Get CT Node and Select branches first.")
+            return
+        if self.coronary_artery_name != "RCA" or abs(self.start_mm-10)>1e-6 or abs(self.end_mm-50)>1e-6:
+            slicer.util.errorDisplay("Use RCA with range 10–50 mm for this phantom experiment.")
+            return
+        if self.segmentationNode.GetSegmentation().GetNumberOfSegments() != 1:
+            slicer.util.errorDisplay("Use a segmentation containing only the phantom vessel.")
+            return
+        if self.ctNode.GetParentTransformNode() or self.segmentationNode.GetParentTransformNode():
+            slicer.util.errorDisplay("Use untransformed phantom nodes.")
+            return
+        if len(self.selected_ids) != 1:
+            slicer.util.errorDisplay("Use the straight, single-branch P01 phantom.")
+            return
+        pts = np.asarray(self.coord_mm[self.selected_ids[0]])
+        if np.max(np.linalg.norm(pts[:, :2]-np.median(pts[:, :2],axis=0),axis=1)) > 2.0 or abs(pts[-1,2]-pts[0,2]) < 50:
+            slicer.util.errorDisplay("Expected a straight approximately 60 mm Z-axis phantom.")
+            return
+        root = qt.QFileDialog.getExistingDirectory(None, "Select sensitivity output folder")
+        if not root:
+            return
+        def choose_item(title, prompt, choices):
+            result = qt.QInputDialog.getItem(None, title, prompt, choices, 0, False)
+            if isinstance(result, (tuple, list)):
+                if len(result) != 2 or not result[1]:
+                    return None
+                result = result[0]
+            if result is None:
+                return None
+            value = str(result)
+            return value if value in choices else None
+
+        boundary = choose_item("Boundary", "Input vessel mask:", ["lumen", "outer_wall"])
+        if boundary is None:
+            return
+        mode = choose_item("Experiment", "Choose experiment:", ["radius", "centerline", "origin", "all"])
+        if mode is None:
+            return
+        root = os.path.join(str(root), str(boundary)+"_"+datetime.now().strftime("%Y%m%d_%H%M%S_%f"))
+        os.makedirs(root)
+        conditions = [("baseline", 0, 3.0, (0.,0.,0.), 0.)]
+        if mode in ("radius", "all"):
+            conditions += [("radius", p, 3*(1+p/100.), (0.,0.,0.), 0.) for p in (-20,-10,-5,5,10,20)]
+        if mode in ("centerline", "all"):
+            for axis in (0,1):
+                for d in (-1.,-.5,-.25,.25,.5,1.):
+                    shift = [0.,0.,0.]; shift[axis] = d
+                    conditions.append(("centerline_"+"RA"[axis], d, 3., tuple(shift), 0.))
+        if mode in ("origin", "all"):
+            conditions += [("origin", d, 3., (0.,0.,0.), d) for d in (-5.,-2.,-1.,1.,2.,5.)]
+        old = (self.save_dir, self.save_dir_output, self.start_mm, self.end_mm, self.caseNodeIDs, self.caseNodeIDs_2, self.PCAT_seg_filtered, self.fat_segmentId, self.saveOverlayCheckBox.checked)
+        rows = []
+        try:
+            self.saveOverlayCheckBox.checked = False
+            for i,(kind,delta,factor,shift,origin) in enumerate(conditions):
+                folder = os.path.join(root, f"{i:02d}_{kind}_{delta:+g}")
+                os.makedirs(folder)
+                self.save_dir = self.save_dir_output = folder
+                self.start_mm, self.end_mm = 10+origin, 50+origin
+                self.caseNodeIDs, self.caseNodeIDs_2 = [], []
+                before = {n.GetID() for n in slicer.util.getNodesByClass("vtkMRMLNode")}
+                row = dict(boundary=str(boundary), experiment=kind, perturbation=delta, radius_factor=factor, shift_R=shift[0], shift_A=shift[1], shift_S=shift[2], origin_shift_mm=origin, start_mm=self.start_mm, end_mm=self.end_mm, folder=os.path.basename(folder), status="OK", error="")
+                try:
+                    result = self.onAnalysys_pcat(radius_factor=factor, centerline_shift=shift)
+                    if not isinstance(result, dict):
+                        raise RuntimeError("PCAT analysis did not return a result dictionary")
+                    row.update(result)
+                    if result["pcat_hu"] is None or not np.isfinite(result["pcat_hu"]):
+                        raise RuntimeError("No valid PCAT attenuation")
+                except Exception as exc:
+                    row.update(status="ERROR", error=str(exc))
+                    logging.exception("Sensitivity condition failed")
+                finally:
+                    for n in list(slicer.util.getNodesByClass("vtkMRMLNode")):
+                        if n.GetID() not in before and n.GetScene() is not None:
+                            slicer.mrmlScene.RemoveNode(n)
+                rows.append(row)
+                with open(os.path.join(folder,"condition.json"),"w",encoding="utf-8") as f:
+                    json.dump(row,f,indent=2)
+                keys = list(dict.fromkeys(k for r in rows for k in r))
+                with open(os.path.join(root,"sensitivity_summary.csv"),"w",newline="",encoding="utf-8-sig") as f:
+                    w=csv.DictWriter(f,fieldnames=keys); w.writeheader(); w.writerows(rows)
+                if i == 0 and row["status"] != "OK":
+                    break
+        finally:
+            (self.save_dir, self.save_dir_output, self.start_mm, self.end_mm, self.caseNodeIDs, self.caseNodeIDs_2, self.PCAT_seg_filtered, self.fat_segmentId, self.saveOverlayCheckBox.checked) = old
+        slicer.util.infoDisplay(f"Sensitivity results: {root}\nSuccessful: {sum(r['status']=='OK' for r in rows)}/{len(conditions)}")
+
+    def onAnalysys_pcat(self, checked=False, *, radius_factor=3.0, centerline_shift=(0.,0.,0.)):
+
         
         #Concatenate the coordinates of the centerline of the branch selected by selectedIDS
         points_culmulative_mm =  np.concatenate([self.coord_mm[i] for i in self.selected_ids], axis=0)
@@ -1040,7 +1227,7 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
         
         id_map = {}  
         for i, pid in enumerate(selected_ids2):
-            coord = self.points_np[pid]
+            coord = self.points_np[pid] + np.asarray(centerline_shift, dtype=float)
             new_points.InsertNextPoint(coord)
             id_map[pid] = i    
             
@@ -1056,7 +1243,7 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
         writer = vtk.vtkPolyDataWriter()
         if self.coronary_artery_name=="RCA":
 
-            writer.SetFileName(os.path.join(self.save_dir,f"04_branch{self.selected_ids}_{self.coronary_artery_name}_10to50mm.vtk"))
+            writer.SetFileName(os.path.join(self.save_dir,f"04_branch{self.selected_ids}_{self.coronary_artery_name}_{self.start_mm:g}to{self.end_mm:g}mm.vtk"))
         else:
             writer.SetFileName(os.path.join(self.save_dir,f"04_branch{self.selected_ids}_{self.coronary_artery_name}_0to40mm.vtk"))
         writer.SetInputData(new_polydata)
@@ -1074,7 +1261,8 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
         branch_0_radius=branch_0_radius_all[start_corrdinate:]
         
         branch_0_coords_PCAT=branch_0_coords[mask_PCAT]
-        branch_0_radius_PCAT=branch_0_radius[mask_PCAT]  
+        branch_0_radius_PCAT=branch_0_radius[mask_PCAT]
+        branch_0_coords_PCAT = branch_0_coords_PCAT + np.asarray(centerline_shift, dtype=float)  
         
         
         #RAS → IJK
@@ -1094,7 +1282,7 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
                             
         #Create blood vessels and PCAT regions according to radius.
         import inspect
-        tube_polydata = create_curved_cylinder_mask(branch_0_coords_PCAT, branch_0_radius_PCAT*3.0)
+        tube_polydata = create_curved_cylinder_mask(branch_0_coords_PCAT, branch_0_radius_PCAT*radius_factor)
         # Check that it is not 0
         print("--Tube Points(not zero):", tube_polydata.GetNumberOfPoints())  
         if tube_polydata.GetNumberOfPoints() == 0:
@@ -1260,10 +1448,19 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
         segmentdisp2.SetColor(0.0, 0.0, 1.0)
         
         print("step12:cal PCAT value")
-        ct_values,PCAT_value_list,PCAT_value = getCTvaluesFromSegmentation(PCAT_seg, self.ctNode,self.ct_file_path,self.coronary_artery_name,self.save_dir_output,ijk_int)
+        ct_values, PCAT_value_list, PCAT_value = getCTvaluesFromSegmentation(
+            PCAT_seg, self.ctNode, self.ct_file_name,
+            self.coronary_artery_name, self.save_dir_output, ijk_int,
+            measurement_parameters={
+                "PCAT_Start_mm": float(self.start_mm),
+                "PCAT_End_mm": float(self.end_mm),
+                "RadiusFactor": float(radius_factor),
+                "SelectedBranchIDs": str(self.selected_ids),
+            },
+        )
         
         print("--PCAT HU:", PCAT_value)
-        self.pcatValueLabel.setText(f"{PCAT_value:.3f}")
+        self.pcatValueLabel.setText("N/A" if PCAT_value is None else f"{PCAT_value:.3f}")
         pcatLabelNode = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLLabelMapVolumeNode","PCAT_labelmap")
         # export
         slicer.modules.segmentations.logic().ExportAllSegmentsToLabelmapNode(
@@ -1301,6 +1498,17 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
         ok = slicer.util.saveNode(pcatarteryLabelNode, os.path.join(self.save_dir,
                                                                     f"06_artery_analysis_range_{self.coronary_artery_name}.nii.gz"))
         
+        # Save thresholded fat mask on the CT grid for research comparison.
+        fatLabel = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLLabelMapVolumeNode")
+        ids = vtk.vtkStringArray(); ids.InsertNextValue(self.fat_segmentId)
+        slicer.modules.segmentations.logic().ExportSegmentsToLabelmapNode(self.PCAT_seg_filtered, ids, fatLabel, self.ctNode)
+        fat = slicer.util.arrayFromVolume(fatLabel) != 0
+        fat_count = int(np.count_nonzero(fat))
+        fat_volume = float(fat_count * np.prod(self.ctNode.GetSpacing()))
+        fat_hu = float(np.mean(slicer.util.arrayFromVolume(self.ctNode)[fat], dtype=np.float64)) if fat_count else None
+        if not slicer.util.saveNode(fatLabel, os.path.join(self.save_dir, f"08_fat_{self.coronary_artery_name}.nii.gz")):
+            raise RuntimeError("Fat mask save failed")
+        self.caseNodeIDs.append(fatLabel.GetID())
         # for cleanup
         self.caseNodeIDs.append(pcatLabelNode.GetID())
         self.caseNodeIDs.append(pcatarteryLabelNode.GetID())
@@ -1322,7 +1530,8 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
             )
         
 
-    
+        return {"pcat_hu": None if PCAT_value is None else float(PCAT_value), "fat_mask_mean_hu": fat_hu, "fat_voxels": fat_count, "fat_volume_mm3": fat_volume, "selected_length_mm": float(cumulative_distance_mask[-1]-cumulative_distance_mask[0])}
+
 class PcatMeasureLogic(ScriptedLoadableModuleLogic):
     def __init__(self):
         pass

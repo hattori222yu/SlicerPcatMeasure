@@ -1,0 +1,33 @@
+name: Python checks
+
+on: [push, pull_request, workflow_dispatch]
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Check Python syntax
+        run: python -m compileall -q .
+
+      - name: Check required module files
+        run: |
+          test -f PcatMeasure/PcatMeasure.py
+          test -f PcatMeasure/CMakeLists.txt
+          test -f PcatMeasure/utils/branch.py
+          test -f PcatMeasure/utils/cal_seg_artery.py
+          test -f PcatMeasure/utils/cal_startpoint.py
+          test -f PcatMeasure/utils/create_curved_cylinder_mask.py
+          test -f PcatMeasure/utils/extract_centerline_logic.py
+          test -f PcatMeasure/utils/getCTvaluesFromSegmentation.py
+          test -f PcatMeasure/utils/save_overlay.py
+          test -f PcatMeasure/utils/save_poly.py
+          test -f PcatMeasure/utils/__init__.py
+          test -f CoronaryCenterlineCrossSection/CoronaryCenterlineCrossSection.py
+          test -f LICENSE.txt

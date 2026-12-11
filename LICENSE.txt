@@ -1,6 +1,24 @@
+SlicerPcatMeasure
 
-This extension is distributed under the same license as 3D Slicer.
+Authors:
+Masayuki Hattori
+Daisuke Kinoshita
 
-3D Slicer is licensed under a BSD-style open source license.
+Original code in this extension is distributed under the
+3D Slicer Contribution and Software License Agreement,
+Version 1.0 (December 20, 2005).
 
-See: https://www.slicer.org/pages/License
+The full license text is provided in:
+licenses/3D-Slicer-LICENSE.txt
+
+Third-party code is subject to its applicable upstream
+license terms.
+
+The file PcatMeasure/utils/extract_centerline_logic.py
+contains code adapted from SlicerVMTK ExtractCenterline.py.
+
+The SlicerVMTK license text is provided in:
+licenses/SlicerVMTK-LICENSE.txt
+
+See THIRD_PARTY_NOTICES.md for further attribution
+and upstream source information.
