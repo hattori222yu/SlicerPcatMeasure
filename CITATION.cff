@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "Please cite this software when using it in your research."
+title: "SlicerPcatMeasure"
+type: software
+authors:
+  - family-names: Hattori
+    given-names: Masayuki
+    affiliation: Yamagata University
+  - family-names: Kinoshita
+    given-names: Daisuke
+    affiliation: Yamagata University
+repository-code: "https://github.com/hattori222yu/SlicerPcatMeasure"
+keywords:
+  - pericoronary adipose tissue
+  - coronary CT angiography
+  - 3D Slicer
+  - medical image analysis
+  - PCAT

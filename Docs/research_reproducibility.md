@@ -1,0 +1,2 @@
+# Research reproducibility
+The owner reports successful basic operation and DICOM CSV checks in Slicer, and two P01-H02 regression measurements. These are not full packaged-extension or clinical validation. NIfTI metadata may be unavailable. The ROI uses three times the local input-mask radius and excludes the vessel mask; attenuation is averaged within -190 to -30 HU inclusive. RCA 10–50 mm; LAD/LCX 0–40 mm nominal. Inspect selected branches and ROI. Research use only.
