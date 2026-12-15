@@ -1,54 +1,42 @@
-# Changelog
+# \## \[1.0.1]
 
-## [1.0.0-revised]
+# 
 
-SoftwareX revision update focusing on measurement traceability and CSV export reliability.
+# Improved CSV export functionality and measurement traceability.
 
-### Added
+# 
 
-- Automatic recording of the extension version in PCAT measurement CSV files.
-- Recording of the 3D Slicer version and extension version in sensitivity analysis outputs.
+# \### Added
 
-### Changed
+# 
 
-- Extended CSV export to include measurement parameters and available CT acquisition metadata.
-- Introduced a versioned CSV output filename to preserve previously exported results.
-- Standardized the representation of unavailable acquisition metadata.
+# \- Export of PCAT fat volume and fat voxel count.
 
-### Fixed
+# \- Export of the unfiltered ROI volume and actual measurement length.
 
-- Improved handling of empty HU-filtered PCAT masks.
-- Added CSV header validation to prevent appending data to incompatible CSV formats.
+# \- Recording of measurement status and error messages.
 
-### Validation
+# \- Additional CT acquisition and contrast administration metadata.
 
-- Local functional testing of the revised CSV export in 3D Slicer.
-- The underlying PCAT quantification algorithm remains unchanged.
+# 
 
-## [1.0.0]
+# \### Changed
 
-First versioned release accompanying the SoftwareX manuscript revision.
+# 
 
-### Added
+# \- CSV export is performed after completion of the measurement workflow.
 
-- Synthetic vascular phantom examples and validation scripts.
-- Sensitivity analysis for local radius, centerline position,
-  and measurement interval.
-- Export of HU-filtered PCAT masks.
-- Additional acquisition metadata in CSV output.
-- Research reproducibility documentation.
-- Automated Python syntax and file structure checks.
-- Citation metadata and third-party license notices.
+# \- Introduced a new CSV output format to preserve previously exported results.
 
-### Changed
+# \- Updated the extension version recorded in measurement outputs.
 
-- Improved output directory handling.
-- Updated module utility script packaging.
-- Improved documentation of the PCAT quantification workflow
-  and its limitations.
+# 
 
-### Validation
+# \### Validation
 
-- Synthetic phantom-based technical verification.
-- Local functional and regression checks in 3D Slicer.
-- Automated source-code checks using GitHub Actions.
+# 
+
+# \- Functional testing of the updated CSV export in 3D Slicer.
+
+# \- No changes to the underlying PCAT quantification algorithm.
+

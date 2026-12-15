@@ -14,7 +14,7 @@ def appendMeanToCSV(csvPath, filename, arteryname, meanValue, i, j, k,
     params = measurement_parameters or {}
     row = {
         "filename": filename, "artery": arteryname,
-        "mean_CT_value": f"{meanValue:.3f}", "I": i, "J": j, "K": k,
+        "mean_CT_value": "N/A" if meanValue is None else f"{meanValue:.3f}", "I": i, "J": j, "K": k,
         "SlicerVersion": str(slicer.app.applicationVersion),
         "ExtensionVersion": params.get("ExtensionVersion", "unknown"),
         "PCAT_Start_mm": params.get("PCAT_Start_mm", "N/A"),
@@ -22,6 +22,9 @@ def appendMeanToCSV(csvPath, filename, arteryname, meanValue, i, j, k,
         "RadiusFactor": params.get("RadiusFactor", "N/A"),
         "SelectedBranchIDs": params.get("SelectedBranchIDs", "N/A"),
         "HU_Min": -190, "HU_Max": -30,
+        **{key: params.get(key, "N/A") for key in (
+            "PCAT_Volume_mm3", "PCAT_VoxelCount", "ROI_Volume_mm3",
+            "SelectedLength_mm", "MeasurementStatus", "ErrorMessage")},
     }
     if volumeNode is not None:
         spacing = volumeNode.GetSpacing()
@@ -33,7 +36,11 @@ def appendMeanToCSV(csvPath, filename, arteryname, meanValue, i, j, k,
     tags = {"Manufacturer": "0008,0070", "ManufacturerModelName": "0008,1090",
             "KVP": "0018,0060", "XRayTubeCurrent": "0018,1151",
             "Exposure": "0018,1152", "SliceThickness": "0018,0050",
-            "ConvolutionKernel": "0018,1210"}
+            "ConvolutionKernel": "0018,1210",
+            "ReconstructionAlgorithm": "0018,9315",
+            "AcquisitionTime": "0008,0032",
+            "ContrastBolusAgent": "0018,0010",
+            "ContrastBolusStartTime": "0018,1042"}
     uid_text = volumeNode.GetAttribute("DICOM.instanceUIDs") if volumeNode is not None else None
     for key, tag in tags.items():
         value = "N/A"
@@ -64,7 +71,7 @@ def appendMeanToCSV(csvPath, filename, arteryname, meanValue, i, j, k,
 
 def getCTvaluesFromSegmentation(segNode, volumeNode, filename, arteryname,
                                 save_dir, branch_start_corrdinate,
-                                measurement_parameters=None):
+                                measurement_parameters=None, *, export_csv=True):
     # --- 1. to LabelMap ---
     #referenceGeometry = slicer.modules.segmentations.logic().GetVolumeNodeGeometry(self.ctNode)
 
@@ -100,30 +107,15 @@ def getCTvaluesFromSegmentation(segNode, volumeNode, filename, arteryname,
     
     if mean_hu is None:
         slicer.util.warningDisplay("Segmentation is empty.")
-    else:
-        
-        
-    
-        csvPath = os.path.join(
-            save_dir,
-            "PCAT_mean_CT.csv"
-        )
-    
-        appendMeanToCSV(
-            csvPath,
-            filename,
-            arteryname,
-            mean_hu,
-            branch_start_corrdinate[0],
-            branch_start_corrdinate[1],
-            branch_start_corrdinate[2],
-            measurement_parameters=measurement_parameters,
-            volumeNode=volumeNode,
-        )
-    
-        
-    
-    
-    
-    
-    return ct_values,masked_values,mean_hu
+    if export_csv:
+        params = dict(measurement_parameters or {})
+        voxel_volume = float(np.prod(volumeNode.GetSpacing()))
+        params.update(PCAT_Volume_mm3=float(masked_values.size * voxel_volume),
+                      PCAT_VoxelCount=int(masked_values.size),
+                      ROI_Volume_mm3=float(ct_values.size * voxel_volume),
+                      MeasurementStatus="OK" if mean_hu is not None else "EMPTY_FAT_MASK",
+                      ErrorMessage="" if mean_hu is not None else "No voxels within HU thresholds")
+        appendMeanToCSV(os.path.join(save_dir, "PCAT_mean_CT.csv"),
+                        filename, arteryname, mean_hu, *branch_start_corrdinate,
+                        measurement_parameters=params, volumeNode=volumeNode)
+    return ct_values, masked_values, mean_hu

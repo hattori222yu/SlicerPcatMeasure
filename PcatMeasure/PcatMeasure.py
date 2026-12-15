@@ -47,11 +47,11 @@ from save_overlay import exportSegToLabel
 from save_overlay import saveOverlayImage
 from save_poly import save_poly
 from create_curved_cylinder_mask import create_curved_cylinder_mask
-from getCTvaluesFromSegmentation import getCTvaluesFromSegmentation
+from getCTvaluesFromSegmentation import getCTvaluesFromSegmentation, appendMeanToCSV
 from extract_centerline_logic import ExtractCenterlineLogic
 
 # Extension version
-EXTENSION_VERSION = "1.0.0"
+EXTENSION_VERSION = "1.0.1"
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
@@ -1160,6 +1160,32 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
     def onAnalysys_pcat(self, checked=False, *, radius_factor=3.0, centerline_shift=(0.,0.,0.)):
 
         
+        params = {"ExtensionVersion": EXTENSION_VERSION,
+                  "PCAT_Start_mm": float(self.start_mm),
+                  "PCAT_End_mm": float(self.end_mm),
+                  "RadiusFactor": float(radius_factor),
+                  "SelectedBranchIDs": str(self.selected_ids)}
+        coords = ["N/A"] * 3
+        try:
+            result = self._analyse_pcat_impl(radius_factor=radius_factor,
+                                             centerline_shift=centerline_shift,
+                                             csv_params=params, csv_coords=coords)
+        except Exception as exc:
+            params.update(MeasurementStatus="ERROR", ErrorMessage=str(exc))
+            try:
+                self._write_pcat_csv(None, coords, params)
+            except Exception:
+                logging.exception("Could not record failed PCAT measurement")
+            raise
+        self._write_pcat_csv(result["pcat_hu"], coords, params)
+        return result
+
+    def _write_pcat_csv(self, mean_hu, coords, params):
+        appendMeanToCSV(os.path.join(self.save_dir_output, "PCAT_mean_CT_v3.csv"),
+                        self.ct_file_name, self.coronary_artery_name, mean_hu,
+                        *coords, measurement_parameters=params, volumeNode=self.ctNode)
+
+    def _analyse_pcat_impl(self, *, radius_factor, centerline_shift, csv_params, csv_coords):
         #Concatenate the coordinates of the centerline of the branch selected by selectedIDS
         points_culmulative_mm =  np.concatenate([self.coord_mm[i] for i in self.selected_ids], axis=0)
         points_culmulative_voxel =  np.concatenate([self.coord_voxel[i] for i in self.selected_ids], axis=0)
@@ -1184,6 +1210,7 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
         
         # Convert to an integer
         ijk_int = [round(v) for v in ijk]
+        csv_coords[:] = ijk_int
         
         #RAS 
         #start_corrdinate=cal_start_point(coordinates[0],points_culmulative_voxel) 
@@ -1455,13 +1482,7 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
         ct_values, PCAT_value_list, PCAT_value = getCTvaluesFromSegmentation(
             PCAT_seg, self.ctNode, self.ct_file_name,
             self.coronary_artery_name, self.save_dir_output, ijk_int,
-            measurement_parameters={
-                "PCAT_Start_mm": float(self.start_mm),
-                "PCAT_End_mm": float(self.end_mm),
-                "RadiusFactor": float(radius_factor),
-                "SelectedBranchIDs": str(self.selected_ids),
-                "ExtensionVersion": EXTENSION_VERSION,
-            },
+            export_csv=False,
         )
         
         print("--PCAT HU:", PCAT_value)
@@ -1535,6 +1556,14 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
             )
         
 
+        csv_params.update(
+            PCAT_Volume_mm3=fat_volume,
+            PCAT_VoxelCount=fat_count,
+            ROI_Volume_mm3=float(ct_values.size * np.prod(self.ctNode.GetSpacing())),
+            SelectedLength_mm=float(cumulative_distance_mask[-1]-cumulative_distance_mask[0]),
+            MeasurementStatus="OK" if PCAT_value is not None and np.isfinite(PCAT_value) else "EMPTY_FAT_MASK",
+            ErrorMessage="" if PCAT_value is not None and np.isfinite(PCAT_value) else "No valid PCAT attenuation",
+        )
         return {"pcat_hu": None if PCAT_value is None else float(PCAT_value), "fat_mask_mean_hu": fat_hu, "fat_voxels": fat_count, "fat_volume_mm3": fat_volume, "selected_length_mm": float(cumulative_distance_mask[-1]-cumulative_distance_mask[0])}
 
 class PcatMeasureLogic(ScriptedLoadableModuleLogic):
