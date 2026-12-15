@@ -49,6 +49,10 @@ from save_poly import save_poly
 from create_curved_cylinder_mask import create_curved_cylinder_mask
 from getCTvaluesFromSegmentation import getCTvaluesFromSegmentation
 from extract_centerline_logic import ExtractCenterlineLogic
+
+# Extension version
+EXTENSION_VERSION = "1.0.0"
+
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
 #
@@ -1126,7 +1130,7 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
                 self.start_mm, self.end_mm = 10+origin, 50+origin
                 self.caseNodeIDs, self.caseNodeIDs_2 = [], []
                 before = {n.GetID() for n in slicer.util.getNodesByClass("vtkMRMLNode")}
-                row = dict(boundary=str(boundary), experiment=kind, perturbation=delta, radius_factor=factor, shift_R=shift[0], shift_A=shift[1], shift_S=shift[2], origin_shift_mm=origin, start_mm=self.start_mm, end_mm=self.end_mm, folder=os.path.basename(folder), status="OK", error="")
+                row = dict(boundary=str(boundary), experiment=kind, perturbation=delta, radius_factor=factor, shift_R=shift[0], shift_A=shift[1], shift_S=shift[2], origin_shift_mm=origin, start_mm=self.start_mm, end_mm=self.end_mm, folder=os.path.basename(folder), status="OK", error="", SlicerVersion=str(slicer.app.applicationVersion), ExtensionVersion=EXTENSION_VERSION)
                 try:
                     result = self.onAnalysys_pcat(radius_factor=factor, centerline_shift=shift)
                     if not isinstance(result, dict):
@@ -1456,6 +1460,7 @@ class PcatMeasureWidget(ScriptedLoadableModuleWidget):
                 "PCAT_End_mm": float(self.end_mm),
                 "RadiusFactor": float(radius_factor),
                 "SelectedBranchIDs": str(self.selected_ids),
+                "ExtensionVersion": EXTENSION_VERSION,
             },
         )
         

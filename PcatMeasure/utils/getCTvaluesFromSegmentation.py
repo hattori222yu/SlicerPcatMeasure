@@ -9,22 +9,62 @@ import slicer
 import csv
 import numpy as np
 import os
-def appendMeanToCSV(csvPath, filename, arteryname, meanValue,i,j,k):
-    
-    os.makedirs(os.path.dirname(csvPath), exist_ok=True)
+def appendMeanToCSV(csvPath, filename, arteryname, meanValue, i, j, k,
+                    measurement_parameters=None, volumeNode=None):
+    params = measurement_parameters or {}
+    row = {
+        "filename": filename, "artery": arteryname,
+        "mean_CT_value": f"{meanValue:.3f}", "I": i, "J": j, "K": k,
+        "SlicerVersion": str(slicer.app.applicationVersion),
+        "ExtensionVersion": params.get("ExtensionVersion", "unknown"),
+        "PCAT_Start_mm": params.get("PCAT_Start_mm", "N/A"),
+        "PCAT_End_mm": params.get("PCAT_End_mm", "N/A"),
+        "RadiusFactor": params.get("RadiusFactor", "N/A"),
+        "SelectedBranchIDs": params.get("SelectedBranchIDs", "N/A"),
+        "HU_Min": -190, "HU_Max": -30,
+    }
+    if volumeNode is not None:
+        spacing = volumeNode.GetSpacing()
+        row.update(zip(("Spacing_X_mm", "Spacing_Y_mm", "Spacing_Z_mm"), spacing))
+    else:
+        row.update(dict.fromkeys(("Spacing_X_mm", "Spacing_Y_mm", "Spacing_Z_mm"), "N/A"))
 
-    fileExists = os.path.exists(csvPath)
+    # Do not infer acquisition parameters from image spacing or file names.
+    tags = {"Manufacturer": "0008,0070", "ManufacturerModelName": "0008,1090",
+            "KVP": "0018,0060", "XRayTubeCurrent": "0018,1151",
+            "Exposure": "0018,1152", "SliceThickness": "0018,0050",
+            "ConvolutionKernel": "0018,1210"}
+    uid_text = volumeNode.GetAttribute("DICOM.instanceUIDs") if volumeNode is not None else None
+    for key, tag in tags.items():
+        value = "N/A"
+        if uid_text:
+            try:
+                db = slicer.dicomDatabase
+                if db is not None:
+                    values = [db.instanceValue(uid, tag) for uid in uid_text.split()]
+                    if values and all(v and v == values[0] for v in values):
+                        value = values[0]
+            except Exception:
+                pass
+        row[key] = value
 
-    with open(csvPath, mode="a", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
+    os.makedirs(os.path.dirname(os.path.abspath(csvPath)), exist_ok=True)
+    fields = list(row)
+    has_header = os.path.isfile(csvPath) and os.path.getsize(csvPath) > 0
+    if has_header:
+        with open(csvPath, newline="", encoding="utf-8-sig") as f:
+            if next(csv.reader(f), None) != fields:
+                raise ValueError("CSV header mismatch; preserve the existing file and choose a new output file: " + csvPath)
+    with open(csvPath, "a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fields)
+        if not has_header:
+            writer.writeheader()
+        writer.writerow(row)
 
-        
-        if not fileExists:
-            writer.writerow(["filename", "artery", "mean_CT_value","I","J","K"])
 
-        writer.writerow([filename, arteryname, f"{meanValue:.3f}",i,j,k])
-
-def getCTvaluesFromSegmentation(segNode, volumeNode,filename,arteryname,save_dir,branch_start_corrdinate):
+def getCTvaluesFromSegmentation(segNode, volumeNode, filename, arteryname,
+                                save_dir, branch_start_corrdinate,
+                                measurement_parameters=None):
     # --- 1. to LabelMap ---
     #referenceGeometry = slicer.modules.segmentations.logic().GetVolumeNodeGeometry(self.ctNode)
 
@@ -58,7 +98,7 @@ def getCTvaluesFromSegmentation(segNode, volumeNode,filename,arteryname,save_dir
     else:
         mean_hu = masked_values.mean()
     
-    if mean_hu.size == 0:
+    if mean_hu is None:
         slicer.util.warningDisplay("Segmentation is empty.")
     else:
         
@@ -77,6 +117,8 @@ def getCTvaluesFromSegmentation(segNode, volumeNode,filename,arteryname,save_dir
             branch_start_corrdinate[0],
             branch_start_corrdinate[1],
             branch_start_corrdinate[2],
+            measurement_parameters=measurement_parameters,
+            volumeNode=volumeNode,
         )
     
         
